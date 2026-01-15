@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#b026ff">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AetherCore | Encrypted Node</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vanta/0.5.24/vanta.fog.min.js"></script>
+
+    <style>
+        :root {
+            --neon-purple: #b026ff;
+            --neon-dim: rgba(176, 38, 255, 0.2);
+            --glass-bg: rgba(10, 5, 16, 0.65);
+            --glass-border: rgba(176, 38, 255, 0.3);
+            --text-main: #ffffff;
+            --text-muted: #a4a4a4;
+            --danger: #ff2a6d;
+            --success: #05ffa1;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Exo 2', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000; /* Fallback */
+            color: var(--text-main);
+        }
+
+        /* Vanta Background Layer */
+        #vanta-canvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: -1;
+        }
+
+        /* Main Glass Container */
+        .glass-panel {
+            display: grid;
+            grid-template-columns: 1.2fr 1fr;
+            width: 900px;
+            height: 520px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(24px) saturate(120%);
+            -webkit-backdrop-filter: blur(24px) saturate(120%);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            box-shadow: 0 0 50px rgba(176, 38, 255, 0.15), inset 0 0 20px rgba(176, 38, 255, 0.05);
+            overflow: hidden;
+            animation: floatUp 1s ease-out;
+            position: relative;
+        }
+
+        /* Scan Line Animation inside the glass */
+        .glass-panel::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--neon-purple), transparent);
+            opacity: 0.5;
+            animation: scan 4s linear infinite;
+            pointer-events: none;
+        }
+
+        /* LEFT SIDE: File Zone */
+        .zone-visual {
+            padding: 40px;
+            border-right: 1px solid var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .logo {
+            font-size: 1.8rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            margin-bottom: 30px;
+            text-shadow: 0 0 10px var(--neon-purple);
+        }
+        .logo i { color: var(--neon-purple); margin-right: 10px; }
+
+        .drop-area {
+            flex: 1;
+            border: 2px dashed rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            transition: 0.3s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            position: relative;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .drop-area:hover {
+            border-color: var(--neon-purple);
+            box-shadow: 0 0 30px var(--neon-dim);
+        }
+
+        .icon-box {
+            font-size: 3.5rem;
+            color: var(--text-muted);
+            margin-bottom: 15px;
+            transition: 0.3s;
+        }
+
+        .file-details {
+            text-align: center;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: 0.3s;
+            position: absolute;
+            width: 100%;
+            padding: 20px;
+        }
+
+        .active-file .icon-box { transform: scale(0.8); color: var(--neon-purple); margin-bottom: 60px; }
+        .active-file .file-details { opacity: 1; transform: translateY(0); }
+
+        /* The "Popped Key" Display */
+        .key-display {
+            margin-top: 20px;
+            background: rgba(176, 38, 255, 0.1);
+            border: 1px solid var(--neon-purple);
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            display: none; /* Hidden by default */
+        }
+        .key-label { font-size: 0.7rem; color: var(--neon-purple); text-transform: uppercase; letter-spacing: 1px; }
+        .key-value { font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: bold; letter-spacing: 3px; color: #fff; text-shadow: 0 0 10px var(--neon-purple); }
+
+        /* RIGHT SIDE: Controls */
+        .zone-controls {
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .control-group { opacity: 0.3; pointer-events: none; transition: 0.4s; }
+        .control-group.active { opacity: 1; pointer-events: all; }
+
+        .input-wrapper {
+            position: relative;
+            margin: 25px 0;
+        }
+
+        input[type="password"], input[type="text"] {
+            width: 100%;
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid var(--text-muted);
+            padding: 10px 40px 10px 10px; /* Padding for icon */
+            color: #fff;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.5rem;
+            letter-spacing: 5px;
+            outline: none;
+            transition: 0.3s;
+        }
+
+        input:focus { border-bottom-color: var(--neon-purple); }
+
+        /* Eye Icon Style */
+        .eye-icon {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 1.1rem;
+            transition: 0.3s;
+        }
+        .eye-icon:hover { color: var(--neon-purple); text-shadow: 0 0 8px var(--neon-purple); }
+
+        .action-btn {
+            width: 100%;
+            padding: 18px;
+            background: transparent;
+            border: 1px solid var(--neon-purple);
+            color: var(--neon-purple);
+            font-family: 'Exo 2', sans-serif;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: 0.3s;
+            position: relative;
+            overflow: hidden;
+            border-radius: 4px;
+        }
+
+        .action-btn:hover:not(:disabled) {
+            background: var(--neon-purple);
+            color: #000;
+            box-shadow: 0 0 30px var(--neon-purple);
+        }
+
+        .action-btn:disabled {
+            border-color: var(--text-muted);
+            color: var(--text-muted);
+            cursor: not-allowed;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            margin-top: 10px;
+            text-transform: uppercase;
+        }
+
+        .badge-enc { background: rgba(5, 255, 161, 0.1); color: var(--success); border: 1px solid var(--success); }
+        .badge-locked { background: rgba(255, 42, 109, 0.1); color: var(--danger); border: 1px solid var(--danger); }
+
+        /* Animations */
+        @keyframes floatUp { from { opacity: 0; transform: translateY(40px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        @keyframes scan { 0% { top: -10%; } 100% { top: 110%; } }
+
+        @media (max-width: 800px) {
+            .glass-panel { grid-template-columns: 1fr; height: auto; width: 95%; margin: 20px; }
+            .zone-visual { border-right: none; border-bottom: 1px solid var(--glass-border); padding: 30px; }
+            .drop-area { min-height: 200px; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="vanta-canvas"></div>
+
+    <div class="glass-panel">
+        
+        <div class="zone-visual">
+            <div class="logo"><i class="fas fa-cube"></i> AETHER<span style="font-weight:300">CORE</span></div>
+            
+            <div id="dropZone" class="drop-area">
+                <div class="icon-box">
+                    <i class="fas fa-cloud-upload-alt" id="mainIcon"></i>
+                </div>
+                
+                <div class="file-details">
+                    <h3 id="fileName" style="word-break: break-all;">No File Selected</h3>
+                    <div id="fileStatusBadge"></div>
+                    
+                    <div id="popupKeyBox" class="key-display">
+                        <div class="key-label">Decryption Key Found</div>
+                        <div class="key-value" id="popupKeyValue">----</div>
+                    </div>
+                </div>
+
+                <p id="instructionText" style="margin-top: 10px; font-size: 0.8rem; color: var(--text-muted);">
+                    Click to Initialize Node
+                </p>
+            </div>
+        </div>
+
+        <div class="zone-controls">
+            <div id="controls" class="control-group">
+                <h2 style="font-weight: 300;">SECURITY <b style="color: var(--neon-purple)">PROTOCOL</b></h2>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 30px;">Enter 4-digit access code.</p>
+
+                <div class="input-wrapper">
+                    <input type="password" id="pinInput" placeholder="0000" maxlength="4" autocomplete="off">
+                    <i class="fa-regular fa-eye eye-icon" id="togglePin"></i>
+                </div>
+
+                <button id="actionBtn" class="action-btn" disabled>AWAITING INPUT</button>
+                
+                <div style="text-align: center; margin-top: 20px;">
+                    <button id="resetBtn" style="background:none; border:none; color: var(--text-muted); cursor: pointer; font-size: 0.8rem; text-decoration: underline;">Termintate Session</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // 1. VANTA.JS FOG CONFIGURATION (Purple & Black)
+        document.addEventListener('DOMContentLoaded', () => {
+            VANTA.FOG({
+                el: "#vanta-canvas",
+                mouseControls: true,
+                touchControls: true,
+                gyroControls: false,
+                minHeight: 200.00,
+                minWidth: 200.00,
+                highlightColor: 0xb026ff, // Neon Purple
+                midtoneColor: 0x4b0082,   // Deep Indigo/Purple
+                lowlightColor: 0x000000,  // Black
+                baseColor: 0x050505,      // Very dark background
+                blurFactor: 0.60,
+                speed: 1.20,
+                zoom: 0.80
+            });
+        });
+
+        // 2. CORE LOGIC (Preserved from previous requests)
+        const MAGIC_HEADER = new Uint8Array([65, 69, 84, 72, 69, 82]); // "AETHER" in bytes
+        const OBFUSCATION_KEY = 0x99; // Simple XOR key for hiding PIN in header
+
+        // DOM Elements
+        const dropZone = document.getElementById('dropZone');
+        const mainIcon = document.getElementById('mainIcon');
+        const fileName = document.getElementById('fileName');
+        const fileStatusBadge = document.getElementById('fileStatusBadge');
+        const popupKeyBox = document.getElementById('popupKeyBox');
+        const popupKeyValue = document.getElementById('popupKeyValue');
+        const instructionText = document.getElementById('instructionText');
+        
+        const controls = document.getElementById('controls');
+        const pinInput = document.getElementById('pinInput');
+        const togglePin = document.getElementById('togglePin'); // The Eye Icon
+        const actionBtn = document.getElementById('actionBtn');
+        const resetBtn = document.getElementById('resetBtn');
+
+        let fileHandle = null;
+        let currentFile = null;
+        let isEncryptMode = true;
+
+        // --- FILE ANALYSIS ---
+        const analyzeFile = async (file) => {
+            try {
+                const buffer = await file.slice(0, 24).arrayBuffer();
+                const view = new Uint8Array(buffer);
+                
+                // Check if file starts with "AETHER"
+                let isAetherFile = true;
+                if (view.length < MAGIC_HEADER.length) isAetherFile = false;
+                else {
+                    for(let i=0; i<MAGIC_HEADER.length; i++) {
+                        if(view[i] !== MAGIC_HEADER[i]) { isAetherFile = false; break; }
+                    }
+                }
+
+                if (isAetherFile) {
+                    // MODE: DECRYPT
+                    isEncryptMode = false;
+                    fileStatusBadge.innerHTML = '<span class="status-badge badge-locked"><i class="fas fa-lock"></i> Encrypted</span>';
+                    actionBtn.textContent = "DECRYPT DATA";
+                    mainIcon.className = "fas fa-lock";
+                    
+                    // AUTO-POP LOGIC: Extract the PIN
+                    // Header Format: [AETHER 6b] [PIN_LEN 1b] [PIN 4b] ...
+                    const pinLen = view[6];
+                    if (pinLen === 4) {
+                        let extractedPin = "";
+                        for(let i=0; i<4; i++) {
+                            extractedPin += String.fromCharCode(view[7+i] ^ OBFUSCATION_KEY);
+                        }
+                        
+                        // Show the auto-detected key
+                        popupKeyValue.textContent = extractedPin;
+                        popupKeyBox.style.display = 'block';
+                        
+                        // Optional: Auto-fill the input too for convenience
+                        pinInput.value = extractedPin;
+                        actionBtn.disabled = false;
+                    }
+
+                } else {
+                    // MODE: ENCRYPT
+                    isEncryptMode = true;
+                    fileStatusBadge.innerHTML = '<span class="status-badge badge-enc"><i class="fas fa-unlock"></i> Raw File</span>';
+                    actionBtn.textContent = "ENCRYPT DATA";
+                    mainIcon.className = "fas fa-file-code";
+                    popupKeyBox.style.display = 'none';
+                }
+            } catch (e) { console.error(e); }
+        };
+
+        // --- PROCESSING (Save in place) ---
+        const processFile = async () => {
+            if (!fileHandle || pinInput.value.length !== 4) return;
+            
+            const pin = pinInput.value;
+            actionBtn.textContent = "PROCESSING...";
+            actionBtn.disabled = true;
+
+            // Artificial Delay for "Tech" feel
+            await new Promise(r => setTimeout(r, 800));
+
+            try {
+                const writable = await fileHandle.createWritable();
+                const fileData = await currentFile.arrayBuffer();
+                const enc = new TextEncoder();
+
+                if (isEncryptMode) {
+                    // ENCRYPT
+                    const salt = window.crypto.getRandomValues(new Uint8Array(16));
+                    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+                    const keyMaterial = await window.crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+                    const key = await window.crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256"}, keyMaterial, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+                    const encryptedContent = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, fileData);
+
+                    // Create Header: [MAGIC] + [PIN] + [CONTENT]
+                    const pinBytes = new Uint8Array(4);
+                    for(let i=0; i<4; i++) pinBytes[i] = pin.charCodeAt(i) ^ OBFUSCATION_KEY;
+
+                    const blob = new Blob([MAGIC_HEADER, new Uint8Array([4]), pinBytes, salt, iv, encryptedContent]);
+                    await writable.write(blob);
+
+                } else {
+                    // DECRYPT
+                    const arr = new Uint8Array(fileData);
+                    const metadataOffset = 11; // 6(Magic) + 1(Len) + 4(Pin)
+                    const salt = arr.slice(metadataOffset, metadataOffset + 16);
+                    const iv = arr.slice(metadataOffset + 16, metadataOffset + 28);
+                    const data = arr.slice(metadataOffset + 28);
+
+                    const keyMaterial = await window.crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+                    const key = await window.crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256"}, keyMaterial, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+                    const decryptedContent = await window.crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+                    
+                    await writable.write(decryptedContent);
+                }
+
+                await writable.close();
+                
+                // Refresh
+                currentFile = await fileHandle.getFile();
+                analyzeFile(currentFile);
+                alert(isEncryptMode ? "Encryption Successful" : "Decryption Successful");
+
+            } catch (err) {
+                console.error(err);
+                alert("Operation Failed. Check PIN or File integrity.");
+            } finally {
+                actionBtn.disabled = false;
+            }
+        };
+
+        // --- EVENTS ---
+        
+        dropZone.addEventListener('click', async () => {
+            if (!('showOpenFilePicker' in window)) return alert("Use Chrome/Edge.");
+            try {
+                [fileHandle] = await window.showOpenFilePicker();
+                currentFile = await fileHandle.getFile();
+                
+                fileName.textContent = currentFile.name;
+                dropZone.classList.add('active-file');
+                controls.classList.add('active');
+                instructionText.style.display = 'none';
+                
+                analyzeFile(currentFile);
+            } catch (e) {}
+        });
+
+        // Toggle Password Visibility (Eye Icon)
+        togglePin.addEventListener('click', () => {
+            const type = pinInput.getAttribute('type') === 'password' ? 'text' : 'password';
+            pinInput.setAttribute('type', type);
+            
+            // Switch Icon Class
+            if(type === 'text') {
+                togglePin.classList.remove('fa-eye');
+                togglePin.classList.add('fa-eye-slash');
+                togglePin.style.color = "var(--neon-purple)";
+            } else {
+                togglePin.classList.remove('fa-eye-slash');
+                togglePin.classList.add('fa-eye');
+                togglePin.style.color = "var(--text-muted)";
+            }
+        });
+
+        pinInput.addEventListener('input', (e) => {
+            e.target.value = e.target.value.replace(/[^0-9]/g, '');
+            actionBtn.disabled = e.target.value.length !== 4;
+        });
+
+        actionBtn.addEventListener('click', processFile);
+
+        resetBtn.addEventListener('click', () => {
+            location.reload(); // Simple refresh to clear state
+        });
+
+    </script>
+
+    <script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+}
+</script>
+
+</body>
+</html>
